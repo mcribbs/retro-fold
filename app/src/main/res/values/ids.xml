@@ -1,0 +1,9 @@
+<resources>
+    <item name="drawer_button" type="id" />
+    <item name="search_field" type="id" />
+    <item name="apps_grid" type="id" />
+    <item name="settings_button" type="id" />
+    <item name="mode_label" type="id" />
+    <item name="favorites_container" type="id" />
+    <item name="close_drawer" type="id" />
+</resources>
