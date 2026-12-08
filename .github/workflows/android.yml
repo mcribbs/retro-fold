@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -15,16 +15,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Install build SDK packages
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
       - name: Build, unit tests, and Android lint
         run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - name: Name APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk retro-fold-0.1.0-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: retro-fold-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: retro-fold-0.1.0-debug.apk
           retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
@@ -33,7 +36,7 @@ jobs:
           path: |
             app/build/reports/
   emulator:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -60,3 +63,23 @@ jobs:
         with:
           name: emulator-reports
           path: app/build/reports/androidTests/
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, emulator]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: retro-fold-debug
+      - name: Publish tested prototype APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: prototype-${{ github.run_number }}
+        run: |
+          gh release create "$RELEASE_TAG" retro-fold-0.1.0-debug.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Retro Fold prototype ${{ github.run_number }}" \
+            --notes-file docs/RELEASE-NOTES.md

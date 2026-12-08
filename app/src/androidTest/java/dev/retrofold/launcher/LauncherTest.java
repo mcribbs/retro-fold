@@ -86,7 +86,9 @@ public class LauncherTest {
                     .putString("mode",mode).putString("theme",theme).remove("favorites").commit();
             try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
                 awaitCatalog(scenario);
+                onView(withId(R.id.mode_label)).check(matches(isDisplayed()));
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                InstrumentationRegistry.getInstrumentation().getUiAutomation().waitForIdle(150,5000);
                 android.graphics.Bitmap screenshot=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
                 java.io.File file=new java.io.File(context.getExternalFilesDir(null),theme+"-"+mode+".png");
                 try(java.io.FileOutputStream stream=new java.io.FileOutputStream(file)) {

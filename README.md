@@ -51,7 +51,7 @@ Device/emulator checks:
 ./gradlew connectedDebugAndroidTest
 ```
 
-The GitHub Actions workflow builds the APK, runs unit tests and Android lint, and runs instrumentation tests in an API 35 emulator. Download the `retro-fold-debug` artifact from a successful **Build Android prototype** run. Debug signing keys can differ between local and CI builds, or between fresh CI runners; switching signing keys requires uninstalling the previous prototype first, which clears its favorites/settings. A stable private release-signing configuration is future work.
+The GitHub Actions workflow builds the APK, runs unit tests and Android lint, and runs instrumentation tests in an API 35 emulator. Successful pushes to main publish a prerelease with an APK attached under **Releases**. The APK is also available in the `retro-fold-debug` artifact from a successful **Build Android prototype** run. Debug signing keys can differ between local and CI builds, or between fresh CI runners; switching signing keys requires uninstalling the previous prototype first, which clears its favorites/settings. A stable private release-signing configuration is future work.
 
 ## Structure
 
