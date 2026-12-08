@@ -11,6 +11,12 @@
 
 ## Apps and preferences
 
+- Inner Home must use regular app icons and the system wallpaper even when the cover uses Palm or neon pixel symbols.
+- Swipe up to the inner drawer, search, and return with Back; swipe horizontally between home pages.
+- Add a drawer app to inner Home or dock; confirm this does not change cover essentials.
+- Hold and drag icons to move them, combine apps into a folder, open/rename the folder, and restart to check persistence.
+- Add a real widget through the Android permission/configuration flow, restart, and check its content/actions; test compact/large sizing and removal.
+
 - Add/remove apps through Edit; restart Retro Fold and check persistence.
 - Launch favorites from both screens.
 - Launch a non-favorite on the cover: optional pause, then an explicit Open app button.

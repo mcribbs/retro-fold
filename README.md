@@ -1,65 +1,66 @@
 # Retro Fold
 
-An Android launcher prototype for a book-style foldable: a quiet, minimalist cover screen and a familiar home screen with a searchable app drawer when open.
+Two independent launcher experiences for a foldable Android phone.
 
-Original neon pixel symbols, a dusk skyline, and an optional Palm-style green LCD theme. No paid icon packs, accounts, ads, network access, Accessibility service, or root required.
+- Folded: a minimalist essentials screen, with optional neon or Palm organizer styling.
+- Unfolded: a conventional Samsung-style home using the phone's wallpaper and regular app icons, with home pages, a fixed dock, folders, widgets, and a swipe-up app drawer.
 
-## Try it on your Fold
+The inner screen does not use the cover's retro theme, pixel symbols, favorite list, or launch delay. No icon-pack purchase, account, network access, Accessibility service, or root is required.
 
-1. Install `retro-fold-0.1.0-debug.apk`. Android will ask you to allow installation from the app you use to open the APK.
-2. Open **Retro Fold** from your existing launcher.
-3. Tap **Setup → Set as default home** and select Retro Fold.
-4. Tap **Edit** to choose the apps you want on Home. Favorites are stored locally.
-5. Fold and unfold. **Setup → Layout** also lets you preview each layout manually; return to **Automatic** afterward.
-6. Pick **Neon dusk** or **Palm organizer** in Setup. Choose original pixel symbols or regular app icons independently.
+## Install
 
-To switch back: Android **Settings → Apps → Choose default apps → Home app → One UI Home**. The same Android Home app settings page is linked from Retro Fold's Setup panel.
+Download the APK from Releases, install it, and open Retro Fold. On the cover use Setup > Set as default home. On the inner display, long-press empty home space > Home screen settings.
 
-## Prototype behavior
+To return to Samsung's launcher: Android Settings > Apps > Choose default apps > Home app > One UI Home. The same page is linked in Retro Fold's settings.
 
-- Cover: clock/date, battery, essential apps, a searchable app drawer, and an optional three-second pause before opening other apps. You still explicitly tap **Open app** after the pause.
-- Open: a larger home grid, clock/date, and a full searchable drawer. All app launches are immediate.
-- Long-press an app for favorite and app-info actions. Favorite order follows the order in which you add apps.
-- Automatic layout uses the short side of the **full active display**, rather than the current app window, with a 600 dp default boundary. This prevents ordinary split-screen resizing from being treated as folding. The boundary is adjustable from 480–840 dp; Setup shows the measured display value.
-- Search text and drawer state survive screen configuration changes. Pressing Home or Back returns to the home screen.
-- Only apps in the current personal profile are listed. Work profiles, Secure Folder, and Private Space are not supported in this prototype.
-- The pause applies only to launches from this launcher. Notification taps, links, Recents, and other launch paths can bypass it.
+Different debug signing keys can require uninstalling an earlier prototype first, which clears its settings. A stable private release-signing configuration is future work.
 
-The Galaxy Z Fold8 has not been physically tested here. Automatic screen switching and One UI interactions need validation on that device. The size boundary is a heuristic, not a Samsung-specific fold-state API. Large-screen changes due to display zoom or connected displays can require calibration.
+## Unfolded home
 
-Widgets, movable icons, folders, custom wallpaper selection, and Samsung taskbar/Recents integration are future work. This is a working launcher prototype, not a full One UI replacement.
+- Your system wallpaper, displayed through Android's wallpaper window without reading or copying wallpaper pixels.
+- Six-column home pages and a fixed dock with five app/folder positions plus an Apps button.
+- Swipe left/right for pages; swipe up for Apps. Page dots are tappable.
+- Regular app icons, alphabetical app drawer, and bottom search field.
+- Long-press a drawer app for Add to Home, Add to dock, or App info.
+- Hold a home/dock icon to drag. Drop in an empty cell to move it. Drop an app on another home app to create a folder, or on a folder to add it. Hover over edge cells to change pages while dragging.
+- Drag to Remove to remove a shortcut, or App info for Android's app details.
+- Open a folder to rename it or add apps. Long-press an app inside a folder to move it back to Home.
+- Long-press empty space for Widgets, Wallpaper and style, adding/removing pages, and home settings.
+- Real Android AppWidgetHost support, including Android's binding permission and provider configuration. Currently one widget area per page, with compact/large sizing or removal on long-press.
+- Inner pages, dock, folders, and widgets persist separately from cover favorites.
+
+This follows familiar launcher conventions; it is not Samsung's proprietary One UI Home. It does not import your Samsung home layout, implement Samsung taskbar/Recents integrations or their animations, display notification badges, or provide Samsung's feed/assistant page. App-drawer folders and freeform widget resizing are not included. Only widget providers Android exposes to this host can be selected.
+
+## Cover screen
+
+Clock/date, battery, editable essentials, and a searchable app list. The optional three-second pause applies only to non-favorites launched from the cover launcher. Inner launches are immediate. Notification taps, Recents, and links can bypass the cover pause.
+
+Cover Appearance and Icons settings affect only the cover. Neon and Palm styling never change the unfolded home.
+
+## Folding and device checks
+
+Automatic mode uses the short side of the full active display rather than the app window, with an adjustable 600 dp default boundary. This avoids treating inner-display split-screen resizing as folding. Manual previews and calibration are available in settings.
+
+Physical Galaxy Z Fold8 behavior is not verified here. Fold/unfold transitions, display zoom, gesture navigation, and One UI interactions need device validation. Personal-profile apps only; work profiles, Secure Folder, and Private Space are not implemented.
 
 ## Build
 
-Requires JDK 17 and Android SDK platform 35/build tools 35.0.0. Android Studio can open this directory. Set `ANDROID_HOME` or use an untracked `local.properties` containing `sdk.dir=/path/to/sdk`.
+JDK 17, Gradle 8.11.1, Android SDK platform 35/build tools 35.0.0. Open in Android Studio or set ANDROID_HOME / local.properties with sdk.dir=/path/to/sdk.
 
-```sh
-./gradlew testDebugUnitTest lintDebug assembleDebug
-```
+    ./gradlew testDebugUnitTest lintDebug assembleDebug
+    ./gradlew connectedDebugAndroidTest
 
-On Windows:
+On Windows use .\gradlew.bat. APK output: app/build/outputs/apk/debug/app-debug.apk.
 
-```powershell
-.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
-```
+GitHub Actions builds, runs unit tests/lint, and runs API 35 emulator integration tests. Successful main builds publish an APK prerelease. The APK is also in the retro-fold-debug artifact.
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+## Source
 
-Device/emulator checks:
+- MainActivity: fold routing, cover UI, launch policies, and settings.
+- StockHome: conventional inner home, native drawer, drag/drop, folders, and widget hosting.
+- HomeLayout: persistent inner pages, folders, dock, and widget IDs.
+- HomePager: horizontal pages and upward drawer gesture.
+- AppCatalog: Android LauncherApps discovery and launching.
+- PixelIcon / SkylineView: original cover-only artwork.
 
-```sh
-./gradlew connectedDebugAndroidTest
-```
-
-The GitHub Actions workflow builds the APK, runs unit tests and Android lint, and runs instrumentation tests in an API 35 emulator. Successful pushes to main publish a prerelease with an APK attached under **Releases**. The APK is also available in the `retro-fold-debug` artifact from a successful **Build Android prototype** run. Debug signing keys can differ between local and CI builds, or between fresh CI runners; switching signing keys requires uninstalling the previous prototype first, which clears its favorites/settings. A stable private release-signing configuration is future work.
-
-## Structure
-
-- `MainActivity`: native home UI, drawer, settings, lifecycle, and local preferences.
-- `ModePolicy`: display selection and cover pause policy.
-- `AppCatalog`: Android `LauncherApps` discovery and launching.
-- `PixelIcon` / `SkylineView`: original artwork drawn in code.
-- Unit tests: fold boundary, manual modes, and pause bypass behavior.
-- Instrumentation: home/drawer/search, favorite persistence, cover pause, and theme screenshots.
-
-The UI is currently English. The original artwork takes broad inspiration from handheld organizers and neon pixel art; it includes no artwork or code from SmarterPhone or Moertel's icon packs.
+The UI is currently English. No artwork or code from SmarterPhone or third-party icon packs is bundled.

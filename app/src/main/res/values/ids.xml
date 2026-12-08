@@ -6,4 +6,10 @@
     <item name="mode_label" type="id" />
     <item name="favorites_container" type="id" />
     <item name="close_drawer" type="id" />
+    <item name="stock_home" type="id" />
+    <item name="stock_drawer" type="id" />
+    <item name="stock_dock" type="id" />
+    <item name="home_pages" type="id" />
+    <item name="home_page_indicator" type="id" />
+    <item name="widget_area" type="id" />
 </resources>

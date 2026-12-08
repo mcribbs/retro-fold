@@ -53,6 +53,7 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
+    private StockHome stockHome;
     private final LinkedHashSet<String> favorites = new LinkedHashSet<>();
     private List<AppCatalog.Entry> apps = new ArrayList<>();
     private boolean expanded, drawerOpen, managing, loaded, resumed;
@@ -69,6 +70,14 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs=getSharedPreferences("neonfold",MODE_PRIVATE);
+        stockHome=new StockHome(this,prefs,new StockHome.Callbacks(){
+            public void openDrawer(){MainActivity.this.openDrawer(false);}
+            public void closeDrawer(){home();}
+            public void launch(AppCatalog.Entry app){launchNow(app);}
+            public void settings(){showSettings();}
+            public void redraw(){render();}
+            public void queryChanged(String value){query=value;}
+        });
         String stored=prefs.getString("favorites", "");
         if(!stored.isEmpty()) favorites.addAll(Arrays.asList(stored.split("\n")));
         if(state!=null) {
@@ -89,6 +98,8 @@ public final class MainActivity extends Activity {
         render();
     }
     @Override protected void onResume() { super.onResume(); resumed=true; refreshApps(); }
+    @Override protected void onStart() {super.onStart();stockHome.start();}
+    @Override protected void onStop() {stockHome.stop();super.onStop();}
     @Override protected void onPause() { resumed=false; dismissDialog(); super.onPause(); }
     @Override protected void onDestroy() {
         catalogGeneration++;
@@ -102,12 +113,16 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent);
-        if(Intent.ACTION_MAIN.equals(intent.getAction())) home();
+        if(Intent.ACTION_MAIN.equals(intent.getAction())) {stockHome.firstPage();home();}
     }
     @Override public void onConfigurationChanged(Configuration config) {
-        super.onConfigurationChanged(config); dismissDialog(); render();
+        super.onConfigurationChanged(config); dismissDialog();stockHome.dismiss();render();
     }
     @Override public void onBackPressed() { home(); }
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
+        stockHome.activityResult(request,result,data);
+    }
 
     private void refreshApps() {
         final int generation=++catalogGeneration;
@@ -147,30 +162,44 @@ public final class MainActivity extends Activity {
         return Math.round(Math.min(bounds.width(),bounds.height()) / getResources().getDisplayMetrics().density);
     }
     boolean isCatalogReady() { return loaded; }
+    HomeLayout innerLayout() {return stockHome.layout;}
     private int windowWidth() {
         return Math.round(getWindowManager().getCurrentWindowMetrics().getBounds().width()
                 /getResources().getDisplayMetrics().density);
     }
     private void render() {
-        boolean palm="palm".equals(prefs.getString("theme","neon"));
+        expanded=ModePolicy.isExpanded(prefs.getString("mode","auto"),displayShortSide(),prefs.getInt("threshold",600));
+        boolean inner=expanded && !managing;
+        boolean palm=!inner && "palm".equals(prefs.getString("theme","neon"));
         INK=palm?0xFF23352D:0xFFF0F0FA;
         MUTED=palm?0xFF485B4A:0xFFB0B2CB;
         MINT=palm?0xFF294D3B:0xFF72F5CA;
         PINK=palm?0xFF394D32:0xFFFF7BC8;
         PANEL=palm?0xDDD0D8B3:0xDD171D30;
         LINE=palm?0xFF7E9071:0xFF343B53;
-        expanded=ModePolicy.isExpanded(prefs.getString("mode","auto"),displayShortSide(),prefs.getInt("threshold",600));
         root=new FrameLayout(this);
-        root.setBackgroundColor(palm?0xFFBEC9A3:0xFF0C101D);
-        if(!palm) root.addView(new SkylineView(this),new FrameLayout.LayoutParams(-1,-1));
+        if(inner) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            root.setBackgroundColor(Color.TRANSPARENT);
+            View scrim=new View(this);
+            scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    drawerOpen?new int[]{0xDD1F293B,0xEE182232}:new int[]{0x10000000,0x44000000}));
+            root.addView(scrim,new FrameLayout.LayoutParams(-1,-1));
+        } else {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0C101D));
+            root.setBackgroundColor(palm?0xFFBEC9A3:0xFF0C101D);
+            if(!palm) root.addView(new SkylineView(this),new FrameLayout.LayoutParams(-1,-1));
+        }
         page=column();
-        int horizontal=dp(expanded && windowWidth()>650?36:24);
+        int horizontal=dp(inner?16:24);
         page.setPadding(horizontal,0,horizontal,0);
         root.addView(page,new FrameLayout.LayoutParams(-1,-1));
         root.setOnApplyWindowInsetsListener((view,insets) -> {
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
-            page.setPadding(horizontal+bars.left,bars.top+dp(12),horizontal+bars.right,Math.max(bars.bottom,ime.bottom)+dp(12));
+            page.setPadding(horizontal+bars.left,bars.top+dp(inner?4:12),horizontal+bars.right,Math.max(bars.bottom,ime.bottom)+dp(inner?4:12));
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
@@ -178,9 +207,12 @@ public final class MainActivity extends Activity {
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS:0,
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         root.requestApplyInsets();
-        if(drawerOpen) renderDrawer(); else renderHome();
+        stockHome.setApps(apps);
+        if(inner) {
+            if(drawerOpen)stockHome.renderDrawer(page,query);else stockHome.renderHome(page);
+        } else if(drawerOpen) renderDrawer(); else renderCoverHome();
     }
-    private void renderHome() {
+    private void renderCoverHome() {
         boolean palm="palm".equals(prefs.getString("theme","neon"));
         LinearLayout header=row();
         TextView brand=text("RETRO / FOLD",12,MINT,true);
@@ -191,21 +223,21 @@ public final class MainActivity extends Activity {
         page.addView(header);
 
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setClipToPadding(false);
-        LinearLayout body=column(); body.setPadding(0,dp(expanded?22:28),0,dp(16));
+        LinearLayout body=column(); body.setPadding(0,dp(28),0,dp(16));
         scroll.addView(body); page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        TextView mode=text(expanded?"ROOM TO DO MORE":"A LITTLE LESS. A LITTLE BETTER.",11,MUTED,true);
+        TextView mode=text("A LITTLE LESS. A LITTLE BETTER.",11,MUTED,true);
         mode.setId(R.id.mode_label); body.addView(mode);
         TextClock clock=new TextClock(this);
         clock.setFormat12Hour("h:mm"); clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(expanded?80:70); clock.setTextColor(INK);
+        clock.setTextSize(70); clock.setTextColor(INK);
         clock.setTypeface(Typeface.create("monospace",Typeface.NORMAL));
         body.addView(clock);
         TextClock date=new TextClock(this); date.setFormat12Hour("EEEE, MMM d"); date.setFormat24Hour("EEEE, MMM d");
         date.setTextColor(MUTED); date.setTextSize(15); body.addView(date);
-        space(body,expanded?32:30);
+        space(body,30);
 
         LinearLayout section=row();
-        section.addView(text(expanded?"YOUR SPACE":"ESSENTIALS",11,MINT,true),new LinearLayout.LayoutParams(0,dp(44),1));
+        section.addView(text("ESSENTIALS",11,MINT,true),new LinearLayout.LayoutParams(0,dp(44),1));
         section.addView(button("EDIT",() -> openDrawer(true)),new LinearLayout.LayoutParams(dp(70),dp(44)));
         body.addView(section);
         LinearLayout favoritesBox=column(); favoritesBox.setId(R.id.favorites_container);
@@ -215,17 +247,6 @@ public final class MainActivity extends Activity {
         else if(pinned.isEmpty()) {
             favoritesBox.addView(text("Make room for what matters.",22,INK,false));
             favoritesBox.addView(button("+ CHOOSE YOUR APPS",() -> openDrawer(true)));
-        } else if(expanded) {
-            int columns=Math.max(2,Math.min(6,(windowWidth()-72)/100));
-            for(int start=0;start<pinned.size();start+=columns) {
-                LinearLayout strip=row();
-                for(int c=0;c<columns;c++) {
-                    int i=start+c;
-                    if(i<pinned.size()) strip.addView(appTile(pinned.get(i),false),new LinearLayout.LayoutParams(0,dp(110),1));
-                    else strip.addView(new View(this),new LinearLayout.LayoutParams(0,dp(110),1));
-                }
-                favoritesBox.addView(strip);
-            }
         } else {
             for(AppCatalog.Entry app:pinned) {
                 LinearLayout item=row(); item.setPadding(dp(6),dp(5),dp(12),dp(5));
@@ -240,22 +261,16 @@ public final class MainActivity extends Activity {
             }
         }
         space(body,22);
-        if(expanded) {
-            LinearLayout card=column(); card.setPadding(dp(22),dp(22),dp(22),dp(22)); card.setBackground(shape(PANEL,LINE,16));
-            card.addView(text("OPEN POSSIBILITIES",10,PINK,true)); space(card,8);
-            card.addView(text("Everything, when you need it.",24,INK,false)); space(card,8);
-            card.addView(text("Your full app library is a swipe away.\nClose your Fold to return to the essentials.",14,MUTED,false));
-            body.addView(card);
-        } else body.addView(text("Less scrolling. More living.",13,MUTED,false));
+        body.addView(text("Less scrolling. More living.",13,MUTED,false));
 
         LinearLayout status=row();
         String modeOverride=prefs.getString("mode","auto");
-        status.addView(text((expanded?"EXPANDED":"FOCUS")+("auto".equals(modeOverride)?"  •  AUTO":"  •  PREVIEW"),10,MINT,true),new LinearLayout.LayoutParams(0,dp(36),1));
+        status.addView(text("FOCUS"+("auto".equals(modeOverride)?"  •  AUTO":"  •  PREVIEW"),10,MINT,true),new LinearLayout.LayoutParams(0,dp(36),1));
         Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
         int scale=battery==null?100:battery.getIntExtra(BatteryManager.EXTRA_SCALE,100);
         status.addView(text(level<0?"":Math.round(level*100f/Math.max(1,scale))+"%",11,MUTED,true)); page.addView(status);
-        Button drawer=button(expanded?"⋮⋮   ALL APPS     ↑":"ALL APPS   ↑",() -> openDrawer(false));
+        Button drawer=button("ALL APPS   ↑",() -> openDrawer(false));
         drawer.setId(R.id.drawer_button); drawer.setTextColor(palm?0xFFE0E7CC:0xFF0C101D); drawer.setBackground(shape(MINT,MINT,palm?3:16));
         page.addView(drawer,new LinearLayout.LayoutParams(-1,dp(56)));
         // A normal upward fling opens the drawer without consuming taps or scrolls.
@@ -410,10 +425,11 @@ public final class MainActivity extends Activity {
             radio.setOnClickListener(v -> { prefs.edit().putString("mode",value).apply(); dismissDialog(); render(); });
             settings.addView(radio);
         }
-        space(settings,12); settings.addView(text("APPEARANCE",11,MINT,true));
+        if(expanded)settings.addView(button("ADD WIDGET TO HOME",() -> {dismissDialog();stockHome.chooseWidget();}));
+        space(settings,12); settings.addView(text("COVER SCREEN APPEARANCE",11,MINT,true));
         settings.addView(button("NEON DUSK",() -> { prefs.edit().putString("theme","neon").apply(); dismissDialog(); render(); }));
         settings.addView(button("PALM ORGANIZER",() -> { prefs.edit().putString("theme","palm").apply(); dismissDialog(); render(); }));
-        space(settings,12); settings.addView(text("ICON STYLE",11,MINT,true));
+        space(settings,12); settings.addView(text("COVER SCREEN ICONS",11,MINT,true));
         String[] styles={"pixel","system"};
         String[] names={"Original pixel symbols","Regular app icons"};
         for(int i=0;i<styles.length;i++) {
@@ -440,8 +456,8 @@ public final class MainActivity extends Activity {
         space(settings,16);
         settings.addView(button("ANDROID HOME APP SETTINGS",() -> safeStart(new Intent(Settings.ACTION_HOME_SETTINGS))));
         space(settings,12);
-        settings.addView(text("PROTOTYPE 0.1\nPersonal-profile apps only. No widget hosting, folders, drag-and-drop, or One UI taskbar integration yet.\n\nThe cover pause applies only to launches from Retro Fold. Notification taps and other routes can open apps directly.\n\nAll pixel symbols are original. No paid icon pack is needed.",12,MUTED,false));
-        settings.setBackgroundColor("palm".equals(prefs.getString("theme","neon"))?0xFFBEC9A3:0xFF0C101D);
+        settings.addView(text("PROTOTYPE 0.2\nUnfolded Home uses regular app icons, your system wallpaper, independent pages, dock, folders and widgets. Long-press empty space for Home options; hold an icon to move it.\n\nRetro themes apply only to the cover screen. The cover pause applies only to launches from this launcher.\n\nPersonal-profile apps only. Samsung taskbar/Recents integrations, notification badges and importing One UI layouts are not implemented.",12,MUTED,false));
+        settings.setBackgroundColor(!expanded && "palm".equals(prefs.getString("theme","neon"))?0xFFBEC9A3:0xFF0C101D);
         dialog=new AlertDialog.Builder(this).setTitle("Retro Fold setup").setView(scroll)
             .setPositiveButton("Done",(d,which) -> render()).show();
     }
@@ -453,7 +469,7 @@ public final class MainActivity extends Activity {
         else safeStart(new Intent(Settings.ACTION_HOME_SETTINGS));
     }
     private void openDrawer(boolean edit) { hideKeyboard(); drawerOpen=true; managing=edit; query=""; render(); }
-    private void home() { dismissDialog(); hideKeyboard(); drawerOpen=false; managing=false; query=""; render(); }
+    private void home() { dismissDialog();stockHome.dismiss();hideKeyboard();drawerOpen=false;managing=false;query="";render(); }
     private void dismissDialog() {
         if(pauseTick!=null) { handler.removeCallbacks(pauseTick); pauseTick=null; }
         if(dialog!=null) { dialog.dismiss(); dialog=null; }
@@ -473,7 +489,7 @@ public final class MainActivity extends Activity {
     }
     private Button button(String title,Runnable action) {
         Button button=new Button(this); button.setText(title); button.setTextSize(11); button.setTextColor(MINT);
-        button.setTypeface(Typeface.MONOSPACE); button.setAllCaps(false);
+        button.setTypeface(expanded?Typeface.DEFAULT:Typeface.MONOSPACE); button.setAllCaps(false);
         button.setMinHeight(dp(48)); button.setMinimumHeight(dp(48)); button.setPadding(dp(10),0,dp(10),0);
         button.setBackground(shape(0x00171D30,0x00343B53,12)); button.setOnClickListener(v -> action.run()); return button;
     }
