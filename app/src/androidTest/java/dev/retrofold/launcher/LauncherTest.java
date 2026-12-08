@@ -6,6 +6,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
+import org.junit.Before;
 import org.junit.runner.RunWith;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.*;
@@ -17,6 +18,16 @@ import static org.hamcrest.Matchers.allOf;
 
 @RunWith(AndroidJUnit4.class)
 public class LauncherTest {
+    @Before public void unlockTestEmulator() throws Exception {
+        // Fresh CI emulators can boot behind the lock screen, hiding otherwise healthy activities.
+        for(String command:new String[]{"input keyevent KEYCODE_WAKEUP","wm dismiss-keyguard"}) {
+            try(android.os.ParcelFileDescriptor output=InstrumentationRegistry.getInstrumentation()
+                    .getUiAutomation().executeShellCommand(command);
+                java.io.InputStream stream=new android.os.ParcelFileDescriptor.AutoCloseInputStream(output)) {
+                while(stream.read()!=-1) { /* Wait for the command to finish. */ }
+            }
+        }
+    }
     @Test public void coverHomeOpensSearchAndReturnsHome() {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         context.getSharedPreferences("neonfold",Context.MODE_PRIVATE).edit().putString("mode","outer").commit();
